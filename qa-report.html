@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#1a252f">
+  <title>QA 检验报告</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #d8d8d8;
+      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+
+    /* ===== Toolbar ===== */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      background: #1a252f;
+      display: flex;
+      align-items: center;
+      padding: 8px 10px;
+      padding-top: max(8px, env(safe-area-inset-top));
+      gap: 7px;
+    }
+
+    .toolbar-brand {
+      color: #ecf0f1;
+      font-size: 13px;
+      font-weight: bold;
+      flex: 1;
+      white-space: nowrap;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 6px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+      transition: opacity .15s;
+    }
+    .btn:active { opacity: .75; }
+
+    .btn-pdf  { background: #2980b9; color: #fff; }
+    .btn-img  { background: #27ae60; color: #fff; }
+    .btn-new  { background: #c0392b; color: #fff; }
+
+    /* ===== Page wrapper ===== */
+    .page-wrap {
+      padding: 10px;
+      display: flex;
+      justify-content: center;
+    }
+
+    /* ===== Report ===== */
+    .report {
+      background: white;
+      width: 100%;
+      max-width: 720px;
+      border: 2px solid #444;
+    }
+
+    .title-row {
+      border-bottom: 2px solid #444;
+      text-align: center;
+    }
+
+    .title-input {
+      display: block;
+      width: 100%;
+      border: none;
+      outline: none;
+      text-align: center;
+      font-size: 17px;
+      font-weight: bold;
+      padding: 9px 8px;
+      background: transparent;
+      font-family: Arial, sans-serif;
+    }
+
+    /* ===== Grid ===== */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    /* ===== Cell ===== */
+    .cell {
+      border-right: 1px solid #555;
+      border-bottom: 1px solid #555;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cell:nth-child(3n)        { border-right: none; }
+    .cell:nth-last-child(-n+3) { border-bottom: none; }
+
+    .cell-head {
+      border-bottom: 1px solid #555;
+      padding: 4px 5px;
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fafafa;
+    }
+
+    .label-ta {
+      width: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      text-align: center;
+      font-size: 10px;
+      font-weight: bold;
+      line-height: 1.45;
+      background: transparent;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Photo body */
+    .cell-body {
+      flex: 1;
+      position: relative;
+      min-height: 115px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #fcfcfc;
+      cursor: pointer;
+      -webkit-tap-highlight-color: rgba(0,0,0,.06);
+    }
+    .cell-body:active { background: #eef2ff; }
+
+    .cell.empty .cell-body {
+      cursor: default;
+      background: #f4f4f4;
+    }
+
+    .cell-body img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .ph {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      color: #c0c0c0;
+      pointer-events: none;
+    }
+    .ph-icon { font-size: 30px; }
+    .ph-text { font-size: 10px; }
+
+    /* Delete button */
+    .del {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(192,57,43,.88);
+      color: #fff;
+      border: none;
+      font-size: 17px;
+      line-height: 24px;
+      text-align: center;
+      cursor: pointer;
+      display: none;
+      z-index: 5;
+      padding: 0;
+    }
+    .cell-body.filled .del { display: block; }
+
+    /* ===== Toast ===== */
+    .toast {
+      position: fixed;
+      bottom: calc(18px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(50px);
+      background: rgba(0,0,0,.72);
+      color: #fff;
+      padding: 9px 22px;
+      border-radius: 22px;
+      font-size: 13px;
+      z-index: 999;
+      opacity: 0;
+      transition: transform .22s ease, opacity .22s ease;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .toast.on {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    /* ===== Print / PDF ===== */
+    @media print {
+      .toolbar     { display: none !important; }
+      body         { background: white; }
+      .page-wrap   { padding: 0; }
+      .report      { max-width: 100%; border: 1.5pt solid black; }
+      .del         { display: none !important; }
+      .cell-head   { background: white !important; }
+      .cell-body   { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .title-input { font-size: 14pt; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="toolbar" id="toolbar">
+  <span class="toolbar-brand">📋 QA 检验报告</span>
+  <button class="btn btn-pdf" onclick="doPrint()">🖨 PDF</button>
+  <button class="btn btn-img" onclick="doExportImg()">📤 图片</button>
+  <button class="btn btn-new" onclick="doNew()">＋ 新建</button>
+</div>
+
+<div class="page-wrap">
+  <div class="report" id="report">
+    <div class="title-row">
+      <input class="title-input" id="titleInput" type="text"
+             value="#22-SMHD-I" placeholder="产品编号 / Product No.">
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<input type="file" id="fileInput" accept="image/*" style="display:none">
+
+<script>
+/* ─── Default template (5×3, matches your layout) ─── */
+const TPL = [
+  { label: '外箱正腿和侧腿\nOuter carton (front and side)' },
+  { label: '产品内包装\nInner packing' },
+  { label: '抽检数量\nInspection Quantity' },
+
+  { label: '产品与签样对比（正面）\nGoods' },
+  { label: '产品与签样对比（背面）\nGoods' },
+  { label: '整个外箱的重量\nweight' },
+
+  { label: '单个产品重量\nweight' },
+  { label: 'Length Dimension' },
+  { label: 'Width Dimension' },
+
+  { label: 'Thickness' },
+  { label: 'Side Dimension' },
+  { label: 'Color' },
+
+  { label: 'Printing Dimension' },
+  { label: 'Printing Dimension' },
+  { label: '', empty: true },
+];
+
+/* ─── State ─── */
+let state = {
+  title: '#22-SMHD-I',
+  cells: TPL.map(c => ({ ...c, photo: null }))
+};
+let activeIdx = -1;
+
+/* ─── Init ─── */
+function init() {
+  loadState();
+  render();
+  document.getElementById('titleInput').value = state.title;
+  document.getElementById('titleInput').addEventListener('input', e => {
+    state.title = e.target.value;
+    save();
+  });
+  document.getElementById('fileInput').addEventListener('change', onFile);
+}
+
+/* ─── Render ─── */
+function render() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+
+  state.cells.forEach((cell, i) => {
+    const c = mk('div', 'cell' + (cell.empty ? ' empty' : ''));
+
+    /* Label header */
+    const head = mk('div', 'cell-head');
+    const ta = mk('textarea', 'label-ta');
+    ta.value = cell.label;
+    ta.rows = 1;
+    ta.placeholder = cell.empty ? '' : '标题';
+    ta.addEventListener('input', () => {
+      state.cells[i].label = ta.value;
+      fitRows(ta);
+      save();
+    });
+    head.appendChild(ta);
+    c.appendChild(head);
+    setTimeout(() => fitRows(ta), 0);
+
+    /* Photo body */
+    const body = mk('div', 'cell-body' + (cell.photo ? ' filled' : ''));
+
+    if (cell.photo) {
+      const img = new Image();
+      img.src = cell.photo;
+      body.appendChild(img);
+    } else if (!cell.empty) {
+      const ph = mk('div', 'ph');
+      ph.innerHTML = '<div class="ph-icon">📷</div><div class="ph-text">点击拍照</div>';
+      body.appendChild(ph);
+    }
+
+    if (!cell.empty) {
+      /* Delete */
+      const d = mk('button', 'del');
+      d.textContent = '×';
+      d.addEventListener('click', e => {
+        e.stopPropagation();
+        state.cells[i].photo = null;
+        render(); save();
+      });
+      body.appendChild(d);
+
+      /* Open camera */
+      body.addEventListener('click', () => {
+        activeIdx = i;
+        const fi = document.getElementById('fileInput');
+        fi.value = '';
+        fi.click();
+      });
+    }
+
+    c.appendChild(body);
+    grid.appendChild(c);
+  });
+}
+
+function mk(tag, cls) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  return e;
+}
+
+function fitRows(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = ta.scrollHeight + 'px';
+}
+
+/* ─── Camera / file ─── */
+function onFile(e) {
+  const file = e.target.files[0];
+  if (!file || activeIdx < 0) return;
+  compress(file, 1400, 0.84).then(url => {
+    state.cells[activeIdx].photo = url;
+    render(); save();
+    toast('✓ 照片已添加');
+  });
+}
+
+function compress(file, maxPx, q) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (w > maxPx || h > maxPx) {
+          if (w >= h) { h = Math.round(h * maxPx / w); w = maxPx; }
+          else        { w = Math.round(w * maxPx / h); h = maxPx; }
+        }
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(cv.toDataURL('image/jpeg', q));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ─── Persist ─── */
+function save() {
+  try { localStorage.setItem('qa_v1', JSON.stringify(state)); }
+  catch { toast('⚠ 存储已满，请导出后新建'); }
+}
+
+function loadState() {
+  try {
+    const s = localStorage.getItem('qa_v1');
+    if (!s) return;
+    const p = JSON.parse(s);
+    if (p.cells && p.cells.length === TPL.length) state = p;
+  } catch {}
+}
+
+/* ─── Actions ─── */
+function doNew() {
+  if (!confirm('新建报告？当前内容将被清除。')) return;
+  state = { title: '', cells: TPL.map(c => ({ ...c, photo: null })) };
+  document.getElementById('titleInput').value = '';
+  localStorage.removeItem('qa_v1');
+  render();
+  toast('新报告已创建');
+}
+
+function doPrint() {
+  window.print();
+}
+
+function doExportImg() {
+  toast('生成中…');
+  if (window.html2canvas) { runExport(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+  s.onload  = runExport;
+  s.onerror = () => { toast('无网络，请使用 PDF 打印'); window.print(); };
+  document.head.appendChild(s);
+}
+
+async function runExport() {
+  const tb = document.getElementById('toolbar');
+  tb.style.display = 'none';
+  document.querySelectorAll('.del').forEach(b => b.style.display = 'none');
+
+  try {
+    const canvas = await html2canvas(document.getElementById('report'), {
+      scale: 2.5,
+      backgroundColor: '#fff',
+      useCORS: true,
+      logging: false,
+    });
+
+    const filename = (state.title || 'QA_Report').replace(/[/\\:*?"<>|]/g, '_') + '.png';
+
+    canvas.toBlob(async blob => {
+      const file = new File([blob], filename, { type: 'image/png' });
+
+      /* Mobile: use native Share sheet */
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: state.title }); }
+        catch {}
+      } else {
+        /* Desktop: download */
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+      }
+      toast('导出完成！');
+    }, 'image/png', 1.0);
+
+  } catch {
+    toast('导出失败，请使用 PDF 打印');
+    window.print();
+  }
+
+  tb.style.display = 'flex';
+  document.querySelectorAll('.del').forEach(b => b.style.display = '');
+}
+
+/* ─── Toast ─── */
+let toastTmr;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTmr);
+  toastTmr = setTimeout(() => t.classList.remove('on'), 2400);
+}
+
+init();
+</script>
+</body>
+</html>
